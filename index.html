@@ -41,6 +41,23 @@ input,select{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10
 .sum{color:var(--mut);font-size:14px;margin:4px 2px}
 .out{background:none;border:0;color:var(--mut);font-size:14px;cursor:pointer}
 .hide{display:none}
+/* تحديث الباركود والبيع */
+.tabs{display:flex;gap:6px;margin:0 0 6px}
+.tab{flex:1;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);cursor:pointer;font-weight:700}
+.tab.on{background:var(--ac);color:var(--acx);border-color:var(--ac)}
+.bar{display:flex;gap:8px}
+.cam{flex:none;width:48px;border:1px solid var(--bd);border-radius:10px;background:var(--card);font-size:20px;cursor:pointer}
+.line{display:flex;align-items:center;gap:8px}
+.line .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.line .t small{color:var(--mut);display:block}
+.big{font-size:20px;font-weight:700;display:flex;justify-content:space-between;margin:14px 2px}
+#scan{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+#scan.hide{display:none}
+#scan video{width:100%;max-height:65%;object-fit:cover;border-radius:12px}
+#scan p{color:#fff;margin:0;text-align:center}
+#scan button{padding:12px 28px;border-radius:10px;border:0;font-weight:700;cursor:pointer}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:999px;z-index:60;font-size:14px;max-width:90%;text-align:center}
+#toast.hide{display:none}
 </style>
 </head>
 <body>
@@ -68,26 +85,53 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
 
 <div id="app" class="hide">
   <h1><span>🛍️ مخزن المحل<small id="who"></small></span><button class="out" id="outb">خروج</button></h1>
-  <div class="search"><input id="q" type="search" placeholder="ابحث باسم السلعة..." autocomplete="off"></div>
-  <div class="chips" id="chips"></div>
-  <div class="sum" id="sum"></div>
-  <div id="list"><div class="msg">جاري التحميل...</div></div>
-  <div class="card hide" id="addc">
-    <div class="head">➕ إضافة سلعة</div>
-    <div class="add">
-      <input id="nm" class="full" list="nms" placeholder="اسم السلعة (مثلاً iPhone 13 أو AirPods)">
-      <datalist id="nms"></datalist>
-      <select id="cat" class="full"></select>
-      <input id="det" class="full" placeholder="تفاصيل: النوع واللون (مثلاً رجالي - أسود)">
-      <input id="qty" type="number" min="0" value="1" inputmode="numeric" placeholder="العدد">
-      <input id="prc" type="number" min="0" inputmode="numeric" placeholder="سعر البيع">
-      <button class="go full" id="addb">إضافة</button>
+  <div class="tabs">
+    <button class="tab on" id="tabS">📦 المخزن</button>
+    <button class="tab" id="tabB">🧾 البيع</button>
+  </div>
+
+  <div id="stock">
+    <div class="search"><input id="q" type="search" placeholder="ابحث باسم السلعة أو الباركود..." autocomplete="off"></div>
+    <div class="chips" id="chips"></div>
+    <div class="sum" id="sum"></div>
+    <div id="list"><div class="msg">جاري التحميل...</div></div>
+    <div class="card hide" id="addc">
+      <div class="head">➕ إضافة سلعة</div>
+      <div class="add">
+        <input id="nm" class="full" list="nms" placeholder="اسم السلعة (مثلاً iPhone 13 أو AirPods)">
+        <datalist id="nms"></datalist>
+        <select id="cat" class="full"></select>
+        <input id="det" class="full" placeholder="تفاصيل: النوع واللون (مثلاً رجالي - أسود)">
+        <div class="full bar"><input id="bc" placeholder="الباركود (اختياري): امسحه أو اكتبه" autocomplete="off"><button class="cam" id="bccam" type="button">📷</button></div>
+        <input id="qty" type="number" min="0" value="1" inputmode="numeric" placeholder="العدد">
+        <input id="prc" type="number" min="0" inputmode="numeric" placeholder="سعر البيع">
+        <button class="go full" id="addb">إضافة</button>
+      </div>
     </div>
+  </div>
+
+  <div id="sale" class="hide">
+    <div class="search">
+      <div class="bar"><input id="bcin" placeholder="امسح الباركود أو اكتبه ثم Enter" autocomplete="off"><button class="cam" id="salecam" type="button">📷</button></div>
+      <input id="sq" type="search" placeholder="أو ابحث باسم السلعة لإضافتها..." autocomplete="off" style="margin-top:8px">
+    </div>
+    <div id="sres"></div>
+    <div id="cart"></div>
+    <div class="big"><span>المجموع</span><span id="ctot">0 د.ع</span></div>
+    <button class="go" id="sell">✅ تأكيد البيع</button>
+    <div class="msg"><button class="out" id="clr">مسح الفاتورة</button></div>
   </div>
 </div>
 
 <div id="setup" class="msg hide">الصفحة ما انربطت بعد. الصق إعدادات Firebase بأول الملف.</div>
 </div>
+
+<div id="scan" class="hide">
+  <video id="vid" playsinline muted></video>
+  <p>وجّه الكاميرا نحو الباركود</p>
+  <button id="scx">إلغاء</button>
+</div>
+<div id="toast" class="hide"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -99,8 +143,8 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
   if(!cfg.apiKey||!cfg.projectId||typeof firebase==='undefined'){$('setup').classList.remove('hide');return;}
   var CATS=['هواتف','سماعات','شواحن','كڤرات','إكسسوارات','أخرى'];
   firebase.initializeApp(cfg);
-  var auth=firebase.auth(),col=firebase.firestore().collection('products');
-  var items=[],unsub=null,isDev=false,curCat='';
+  var auth=firebase.auth(),db=firebase.firestore(),col=db.collection('products');
+  var items=[],unsub=null,isDev=false,curCat='',cart={},toastT=null;
 
   function norm(s){return String(s||'').trim().toLowerCase();}
   function money(n){return n?Number(n).toLocaleString('en-US')+' د.ع':'بدون سعر';}
@@ -108,6 +152,27 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
   function showMsg(t){var l=$('list');l.innerHTML='';var d=document.createElement('div');d.className='msg';d.textContent=t;l.appendChild(d);}
   function btn(t,fn,c){var b=document.createElement('button');b.className=c||'b';b.textContent=t;b.onclick=fn;return b;}
   function toInt(v){return Math.max(0,parseInt(String(v).replace(/[^0-9]/g,''),10)||0);}
+  function toast(t){var el=$('toast');el.textContent=t;el.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(function(){el.classList.add('hide');},2500);}
+  function byId(id){for(var i=0;i<items.length;i++)if(items[i].id===id)return items[i];return null;}
+  function dupBc(code,exceptId){return items.some(function(i){return i.barcode&&i.barcode===code&&i.id!==exceptId;});}
+  function hay(it){return norm(it.name)+' '+norm(it.details)+' '+norm(it.barcode);}
+  function beep(){try{var c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(function(){o.stop();c.close();},90);}catch(e){}}
+
+  /* قراءة الباركود بالكاميرا (كروم أندرويد وغيره من المتصفحات الي تدعمها) */
+  function scanCam(cb){
+    var det,stream=null,timer=null;
+    if(!('BarcodeDetector' in window)||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('كاميرا هذا المتصفح ما تقرأ الباركود. استخدم قارئ باركود USB أو اكتب الرقم.');return;}
+    try{det=new BarcodeDetector();}catch(e){alert('كاميرا هذا المتصفح ما تقرأ الباركود. استخدم قارئ باركود USB أو اكتب الرقم.');return;}
+    var ov=$('scan'),vid=$('vid');
+    function stop(){clearInterval(timer);if(stream)stream.getTracks().forEach(function(t){t.stop();});vid.srcObject=null;ov.classList.add('hide');}
+    $('scx').onclick=stop;
+    navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(s){
+      stream=s;vid.srcObject=s;vid.play();ov.classList.remove('hide');
+      timer=setInterval(function(){
+        det.detect(vid).then(function(r){if(r&&r.length&&r[0].rawValue){var v=r[0].rawValue;stop();cb(v);}}).catch(function(){});
+      },300);
+    }).catch(function(){alert('ما گدرت أفتح الكاميرا. تأكد من السماح للكاميرا بالمتصفح.');});
+  }
 
   function drawChips(){
     var box=$('chips');box.innerHTML='';
@@ -121,7 +186,7 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     var term=norm($('q').value),groups={},total=0;
     items.forEach(function(it){
       if(curCat&&it.cat!==curCat)return;
-      if(term&&(norm(it.name)+' '+norm(it.details)).indexOf(term)===-1)return;
+      if(term&&hay(it).indexOf(term)===-1)return;
       var k=norm(it.name)+'|'+it.cat;
       (groups[k]=groups[k]||{name:it.name,cat:it.cat,rows:[]}).rows.push(it);total+=it.qty;
     });
@@ -144,6 +209,7 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
       g.rows.forEach(function(r){
         var row=document.createElement('div');row.className='row';
         var tx=document.createElement('div');tx.className='t';tx.textContent=r.details||'—';
+        if(r.barcode){var sm=document.createElement('small');sm.textContent='▮ '+r.barcode;tx.appendChild(sm);}
         var pr=btn(money(r.price),function(){
           var v=prompt('سعر البيع (بالدينار):',r.price||'');if(v===null)return;
           col.doc(r.id).update({price:toInt(v)}).catch(err);
@@ -156,8 +222,11 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
           row.appendChild(btn('تعديل',function(){
             var nn=prompt('اسم السلعة:',r.name);if(nn===null)return;
             var dd=prompt('التفاصيل:',r.details);if(dd===null)return;
+            var bb=prompt('الباركود (امسحه أو اكتبه، فارغ = بدون):',r.barcode);if(bb===null)return;
+            bb=bb.trim();
             if(!nn.trim()){alert('الاسم فارغ');return;}
-            col.doc(r.id).update({name:nn.trim(),details:dd.trim()}).catch(err);
+            if(bb&&dupBc(bb,r.id)){alert('هذا الباركود مسجل لسلعة ثانية.');return;}
+            col.doc(r.id).update({name:nn.trim(),details:dd.trim(),barcode:bb}).catch(err);
           },'e'));
           row.appendChild(btn('حذف',function(){if(confirm('تحذف هذا السطر نهائياً؟'))col.doc(r.id).delete().catch(err);},'x'));
         }
@@ -167,18 +236,88 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     });
   }
 
+  /* ===== شاشة البيع ===== */
+  function addCart(it){
+    var n=cart[it.id]||0;
+    if(n+1>it.qty){toast('ما اكو بالمخزن أكثر من '+it.qty+' من هذي السلعة');return;}
+    cart[it.id]=n+1;renderSale();
+  }
+  function onCode(code){
+    code=String(code||'').trim();if(!code)return;
+    var it=items.filter(function(i){return i.barcode&&i.barcode===code;})[0];
+    if(!it){toast('الباركود '+code+' غير مسجل');return;}
+    beep();addCart(it);
+  }
+  function label(it){return it.name+(it.details?' - '+it.details:'');}
+  function renderRes(){
+    var term=norm($('sq').value),box=$('sres');box.innerHTML='';
+    if(!term)return;
+    items.filter(function(i){return hay(i).indexOf(term)!==-1;}).slice(0,6).forEach(function(it){
+      var card=document.createElement('div');card.className='card line';
+      var t=document.createElement('div');t.className='t';t.textContent=label(it);
+      var s=document.createElement('small');s.textContent=money(it.price)+' • المتوفر: '+it.qty;t.appendChild(s);
+      card.appendChild(t);card.appendChild(btn('+',function(){addCart(it);},'b p'));
+      box.appendChild(card);
+    });
+  }
+  function renderSale(){
+    var box=$('cart');box.innerHTML='';var total=0;
+    Object.keys(cart).forEach(function(id){
+      var it=byId(id);if(!it||it.qty<1){delete cart[id];return;}
+      var n=Math.min(cart[id],it.qty);cart[id]=n;total+=n*it.price;
+      var card=document.createElement('div');card.className='card line';
+      var t=document.createElement('div');t.className='t';t.textContent=label(it);
+      var s=document.createElement('small');s.textContent=money(it.price)+(n>1?' × '+n:'');t.appendChild(s);
+      var q=document.createElement('span');q.className='q';q.textContent=n;
+      card.appendChild(t);
+      card.appendChild(btn('−',function(){if(cart[id]>1)cart[id]--;else delete cart[id];renderSale();}));
+      card.appendChild(q);
+      card.appendChild(btn('+',function(){addCart(it);},'b p'));
+      card.appendChild(btn('✕',function(){delete cart[id];renderSale();},'x'));
+      box.appendChild(card);
+    });
+    if(!box.children.length){var m=document.createElement('div');m.className='msg';m.textContent='الفاتورة فارغة. امسح باركود أو ابحث بالاسم.';box.appendChild(m);}
+    $('ctot').textContent=total?Number(total).toLocaleString('en-US')+' د.ع':'0 د.ع';
+  }
+  function tab(stock){
+    $('stock').classList.toggle('hide',!stock);$('sale').classList.toggle('hide',stock);
+    $('tabS').classList.toggle('on',stock);$('tabB').classList.toggle('on',!stock);
+    if(!stock){renderSale();renderRes();if(window.matchMedia&&matchMedia('(pointer:fine)').matches)$('bcin').focus();}
+  }
+  $('tabS').onclick=function(){tab(true);};
+  $('tabB').onclick=function(){tab(false);};
+  $('bcin').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();onCode(this.value);this.value='';}});
+  $('salecam').onclick=function(){scanCam(onCode);};
+  $('sq').addEventListener('input',renderRes);
+  $('clr').onclick=function(){cart={};renderSale();};
+  $('sell').onclick=function(){
+    var ids=Object.keys(cart);if(!ids.length){toast('الفاتورة فارغة');return;}
+    var b=db.batch(),ok=true,total=0;
+    ids.forEach(function(id){
+      var it=byId(id);
+      if(!it||cart[id]>it.qty){ok=false;return;}
+      total+=cart[id]*it.price;
+      b.update(col.doc(id),{qty:firebase.firestore.FieldValue.increment(-cart[id])});
+    });
+    if(!ok){toast('عدد بعض السلع تغيّر، راجع الفاتورة');renderSale();return;}
+    if(!confirm('تأكيد البيع؟ المجموع: '+Number(total).toLocaleString('en-US')+' د.ع'))return;
+    b.commit().then(function(){cart={};renderSale();$('sq').value='';renderRes();toast('تم البيع ✓');}).catch(err);
+  };
+
   CATS.forEach(function(c){var o=document.createElement('option');o.textContent=c;$('cat').appendChild(o);});
   $('q').addEventListener('input',render);
+  $('bccam').onclick=function(){scanCam(function(v){$('bc').value=v;});};
 
   $('addb').onclick=function(){
-    var name=$('nm').value.trim(),cat=$('cat').value,det=$('det').value.trim();
+    var name=$('nm').value.trim(),cat=$('cat').value,det=$('det').value.trim(),bc=$('bc').value.trim();
     var qty=toInt($('qty').value),price=toInt($('prc').value);
     if(!name){alert('اكتب اسم السلعة');return;}
     var ex=items.filter(function(i){return norm(i.name)===norm(name)&&i.cat===cat&&norm(i.details)===norm(det);})[0];
+    if(bc&&dupBc(bc,ex?ex.id:null)){alert('هذا الباركود مسجل لسلعة ثانية.');return;}
     var p;
-    if(ex){var u={qty:ex.qty+qty};if(price)u.price=price;p=col.doc(ex.id).update(u);}
-    else p=col.add({name:name,cat:cat,details:det,qty:qty,price:price});
-    p.then(function(){$('det').value='';$('qty').value=1;$('prc').value='';}).catch(err);
+    if(ex){var u={qty:ex.qty+qty};if(price)u.price=price;if(bc)u.barcode=bc;p=col.doc(ex.id).update(u);}
+    else p=col.add({name:name,cat:cat,details:det,qty:qty,price:price,barcode:bc});
+    p.then(function(){$('det').value='';$('qty').value=1;$('prc').value='';$('bc').value='';}).catch(err);
   };
 
   $('lgb').onclick=function(){
@@ -190,16 +329,16 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
 
   auth.onAuthStateChanged(function(u){
     if(unsub){unsub();unsub=null;}
-    items=[];
+    items=[];cart={};
     if(!u){$('app').classList.add('hide');$('login').classList.remove('hide');return;}
     isDev=norm(u.email)===norm(window.DEV_EMAIL);
     $('who').textContent=isDev?'حساب المطور':'حساب البائع';
     $('addc').classList.toggle('hide',!isDev);
     $('login').classList.add('hide');$('app').classList.remove('hide');
-    drawChips();
+    tab(true);drawChips();
     unsub=col.onSnapshot(function(s){
-      items=s.docs.map(function(d){var v=d.data()||{};return {id:d.id,name:String(v.name||''),cat:String(v.cat||'أخرى'),details:String(v.details||''),qty:Math.max(0,Number(v.qty)||0),price:Math.max(0,Number(v.price)||0)};});
-      render();
+      items=s.docs.map(function(d){var v=d.data()||{};return {id:d.id,name:String(v.name||''),cat:String(v.cat||'أخرى'),details:String(v.details||''),barcode:String(v.barcode||'').trim(),qty:Math.max(0,Number(v.qty)||0),price:Math.max(0,Number(v.price)||0)};});
+      render();renderSale();renderRes();
     },function(e){showMsg((e&&e.code==='permission-denied')?'هذا الحساب ما عنده صلاحية. تأكد من الإيميل وقواعد Firestore.':'تعذر التحميل. تأكد من الإنترنت.');});
   });
 })();
