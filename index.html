@@ -3,7 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>مخزن المحل</title>
+<title>مكتبة الأمير</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d6b57">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 --bg:#f6f6f3;--card:#fff;--tx:#1f1f1c;--mut:#77756d;--ac:#1d6b57;--acx:#fff;--bd:#e2e0d8;--bad:#b3392b}
@@ -95,7 +100,7 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
 </script>
 
 <div id="login" class="hide">
-  <h1>🛍️ مخزن المحل</h1>
+  <h1>📚 مكتبة الأمير</h1>
   <div class="card"><div class="add">
     <input id="em" class="full" type="email" placeholder="الإيميل" autocomplete="username">
     <input id="pw" class="full" type="password" placeholder="كلمة السر" autocomplete="current-password">
@@ -104,7 +109,7 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
 </div>
 
 <div id="app" class="hide">
-  <h1><span>🛍️ مخزن المحل<small id="who"></small></span><button class="out" id="outb">خروج</button></h1>
+  <h1><span>📚 مكتبة الأمير<small id="who"></small><small id="net"></small></span><span><button class="out hide" id="inst">📲 تثبيت</button> <button class="out" id="outb">خروج</button></span></h1>
   <div class="tabs">
     <button class="tab on" id="tabS">📦 المخزن</button>
     <button class="tab" id="tabB">🧾 البيع</button>
@@ -170,7 +175,9 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
   if(!cfg.apiKey||!cfg.projectId||typeof firebase==='undefined'){$('setup').classList.remove('hide');return;}
   var CATS=['هواتف','سماعات','شواحن','كڤرات','إكسسوارات','أخرى'];
   firebase.initializeApp(cfg);
-  var auth=firebase.auth(),db=firebase.firestore(),col=db.collection('products');
+  var auth=firebase.auth(),db=firebase.firestore();
+  db.enablePersistence({synchronizeTabs:true}).catch(function(){});
+  var col=db.collection('products'),pending=false;
   var items=[],unsub=null,isDev=false,curCat='',cart={},toastT=null;
 
   function norm(s){return String(s||'').trim().toLowerCase();}
@@ -217,6 +224,15 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     w.document.write(html);w.document.close();
     setTimeout(function(){w.focus();w.print();},300);
   }
+  function netStat(){
+    var el=$('net');if(!el)return;
+    el.textContent=navigator.onLine?(pending?'⏳ بانتظار المزامنة...':'🟢 متصل'):('🔴 بدون إنترنت'+(pending?' • عمليات بانتظار المزامنة':''));
+  }
+  window.addEventListener('online',netStat);window.addEventListener('offline',netStat);
+  var dip=null;
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dip=e;$('inst').classList.remove('hide');});
+  window.addEventListener('appinstalled',function(){dip=null;$('inst').classList.add('hide');});
+  $('inst').onclick=function(){if(!dip)return;dip.prompt();dip.userChoice.then(function(){dip=null;$('inst').classList.add('hide');});};
   function beep(){try{var c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(function(){o.stop();c.close();},90);}catch(e){}}
 
   /* قراءة الباركود بالكاميرا (كروم أندرويد وغيره من المتصفحات الي تدعمها) */
@@ -385,7 +401,9 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     });
     if(!ok){toast('عدد بعض السلع تغيّر، راجع الفاتورة');renderSale();return;}
     if(!confirm('تأكيد البيع؟ المجموع: '+Number(total).toLocaleString('en-US')+' د.ع'))return;
-    b.commit().then(function(){cart={};renderSale();$('sq').value='';renderRes();toast('تم البيع ✓');}).catch(err);
+    b.commit().catch(err);
+    cart={};renderSale();$('sq').value='';renderRes();
+    toast(navigator.onLine?'تم البيع ✓':'تم البيع ✓ (بدون إنترنت، يتزامن لاحقاً)');
   };
 
   CATS.forEach(function(c){var o=document.createElement('option');o.textContent=c;$('cat').appendChild(o);});
@@ -402,7 +420,8 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     var p;
     if(ex){var u={qty:ex.qty+qty};if(price)u.price=price;if(bc)u.barcode=bc;p=col.doc(ex.id).update(u);}
     else p=col.add({name:name,cat:cat,details:det,qty:qty,price:price,barcode:bc});
-    p.then(function(){$('det').value='';$('qty').value=1;$('prc').value='';$('bc').value='';}).catch(err);
+    p.catch(err);
+    $('det').value='';$('qty').value=1;$('prc').value='';$('bc').value='';toast('تمت الإضافة ✓');
   };
 
   $('lgb').onclick=function(){
@@ -421,12 +440,16 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     $('addc').classList.toggle('hide',!isDev);
     $('login').classList.add('hide');$('app').classList.remove('hide');
     tab(true);drawChips();
-    unsub=col.onSnapshot(function(s){
+    unsub=col.onSnapshot({includeMetadataChanges:true},function(s){
+      pending=s.metadata.hasPendingWrites;netStat();
       items=s.docs.map(function(d){var v=d.data()||{};return {id:d.id,name:String(v.name||''),cat:String(v.cat||'أخرى'),details:String(v.details||''),barcode:String(v.barcode||'').trim(),qty:Math.max(0,Number(v.qty)||0),price:Math.max(0,Number(v.price)||0)};});
       render();renderSale();renderRes();
     },function(e){showMsg((e&&e.code==='permission-denied')?'هذا الحساب ما عنده صلاحية. تأكد من الإيميل وقواعد Firestore.':'تعذر التحميل. تأكد من الإنترنت.');});
   });
 })();
+</script>
+<script>
+if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});
 </script>
 </body>
 </html>
