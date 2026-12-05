@@ -54,6 +54,7 @@ input,select{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10
 #scan{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
 #scan.hide{display:none}
 #scan video{width:100%;max-height:65%;object-fit:cover;border-radius:12px}
+#zx{width:100%;max-width:480px;border-radius:12px;overflow:hidden;background:#000}
 #scan p{color:#fff;margin:0;text-align:center}
 #scan button{padding:12px 28px;border-radius:10px;border:0;font-weight:700;cursor:pointer}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:999px;z-index:60;font-size:14px;max-width:90%;text-align:center}
@@ -151,12 +152,14 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
 
 <div id="scan" class="hide">
   <video id="vid" playsinline muted></video>
+  <div id="zx" class="hide"></div>
   <p>وجّه الكاميرا نحو الباركود</p>
   <button id="scx">إلغاء</button>
 </div>
 <div id="toast" class="hide"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -217,7 +220,7 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
   function beep(){try{var c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(function(){o.stop();c.close();},90);}catch(e){}}
 
   /* قراءة الباركود بالكاميرا (كروم أندرويد وغيره من المتصفحات الي تدعمها) */
-  function scanCam(cb){
+  function scanNative(cb){
     var det,stream=null,timer=null;
     if(!('BarcodeDetector' in window)||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){alert('كاميرا هذا المتصفح ما تقرأ الباركود. استخدم قارئ باركود USB أو اكتب الرقم.');return;}
     try{det=new BarcodeDetector();}catch(e){alert('كاميرا هذا المتصفح ما تقرأ الباركود. استخدم قارئ باركود USB أو اكتب الرقم.');return;}
@@ -225,11 +228,33 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     function stop(){clearInterval(timer);if(stream)stream.getTracks().forEach(function(t){t.stop();});vid.srcObject=null;ov.classList.add('hide');}
     $('scx').onclick=stop;
     navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(s){
-      stream=s;vid.srcObject=s;vid.play();ov.classList.remove('hide');
+      stream=s;$('zx').classList.add('hide');vid.classList.remove('hide');vid.srcObject=s;vid.play();ov.classList.remove('hide');
       timer=setInterval(function(){
         det.detect(vid).then(function(r){if(r&&r.length&&r[0].rawValue){var v=r[0].rawValue;stop();cb(v);}}).catch(function(){});
       },300);
     }).catch(function(){alert('ما گدرت أفتح الكاميرا. تأكد من السماح للكاميرا بالمتصفح.');});
+  }
+
+  /* قارئ بديل (مكتبة) للمتصفحات اللي ما تدعم القراءة المدمجة مثل سفاري */
+  function scanLib(cb){
+    var ov=$('scan'),qr=null,done=false;
+    $('vid').classList.add('hide');$('zx').classList.remove('hide');ov.classList.remove('hide');
+    function stop(){
+      if(qr){var q=qr;qr=null;q.stop().then(function(){q.clear();}).catch(function(){});}
+      ov.classList.add('hide');
+    }
+    $('scx').onclick=stop;
+    try{qr=new Html5Qrcode('zx',{verbose:false});}catch(e){stop();alert('تعذر تشغيل قارئ الباركود.');return;}
+    qr.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:160}},
+      function(txt){if(done)return;done=true;stop();cb(txt);},function(){})
+      .catch(function(){stop();alert('ما گدرت أفتح الكاميرا. تأكد من السماح للكاميرا بالمتصفح.');});
+  }
+  /* الأولوية للقارئ المدمج بالمتصفح، وإذا مو متوفر نستخدم المكتبة */
+  function scanCam(cb){
+    var native=('BarcodeDetector' in window)&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia;
+    if(native){try{new BarcodeDetector();return scanNative(cb);}catch(e){}}
+    if(typeof Html5Qrcode!=='undefined')return scanLib(cb);
+    alert('ما گدرت أحمّل قارئ الباركود. تأكد من الإنترنت، أو استخدم قارئ USB أو اكتب الرقم.');
   }
 
   function drawChips(){
