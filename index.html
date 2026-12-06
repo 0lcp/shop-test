@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#1d6b57">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
@@ -64,12 +65,18 @@ input,select{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10
 #scan button{padding:12px 28px;border-radius:10px;border:0;font-weight:700;cursor:pointer}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:999px;z-index:60;font-size:14px;max-width:90%;text-align:center}
 #toast.hide{display:none}
+.tab{font-size:15px;padding:10px 4px}
+.stats{display:flex;gap:8px;margin:10px 0}
+.stat{flex:1;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px 6px;text-align:center}
+.stat b{display:block;font-size:20px}
+.stat span{font-size:12px;color:var(--mut)}
+.rl{color:var(--mut);font-size:13px;white-space:nowrap}
 /* شاشات الكمبيوتر واللابتوب */
 @media (min-width:900px){
   body{font-size:17px}
   .wrap{max-width:1100px;padding:24px 28px}
   h1{font-size:24px;margin-bottom:16px}
-  .tabs{max-width:420px;margin-bottom:10px}
+  .tabs{max-width:560px;margin-bottom:10px}
   .search input{max-width:560px}
   .chips{flex-wrap:wrap;overflow:visible}
   #list{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-items:start}
@@ -97,6 +104,7 @@ window.FIREBASE_CONFIG = {
   appId: "1:283458808356:web:7f350f5eebd8242f8746b1"
 };
 window.DEV_EMAIL = "cnmvbn5@gmail.com";
+window.REPORTS_DEV_ONLY = false; // true = التقارير تظهر لحساب المطور فقط
 </script>
 
 <div id="login" class="hide">
@@ -113,6 +121,7 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
   <div class="tabs">
     <button class="tab on" id="tabS">📦 المخزن</button>
     <button class="tab" id="tabB">🧾 البيع</button>
+    <button class="tab" id="tabR">📊 التقارير</button>
   </div>
 
   <div id="stock">
@@ -149,6 +158,13 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     <button class="go" id="sell">✅ تأكيد البيع</button>
     <div class="msg"><button class="out" id="clr">مسح الفاتورة</button></div>
     </div>
+  </div>
+
+  <div id="rep" class="hide">
+    <div class="chips" id="rchips"></div>
+    <div id="rsum"></div>
+    <div id="rtop"></div>
+    <div id="rlist"></div>
   </div>
 </div>
 
@@ -379,29 +395,119 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     if(!box.children.length){var m=document.createElement('div');m.className='msg';m.textContent='الفاتورة فارغة. امسح باركود أو ابحث بالاسم.';box.appendChild(m);}
     $('ctot').textContent=total?Number(total).toLocaleString('en-US')+' د.ع':'0 د.ع';
   }
-  function tab(stock){
-    $('stock').classList.toggle('hide',!stock);$('sale').classList.toggle('hide',stock);
-    $('tabS').classList.toggle('on',stock);$('tabB').classList.toggle('on',!stock);
-    if(!stock){renderSale();renderRes();if(window.matchMedia&&matchMedia('(pointer:fine)').matches)$('bcin').focus();}
+  function tab(name){
+    [['stock','tabS'],['sale','tabB'],['rep','tabR']].forEach(function(x){
+      $(x[0]).classList.toggle('hide',x[0]!==name);$(x[1]).classList.toggle('on',x[0]===name);
+    });
+    if(name==='sale'){renderSale();renderRes();if(window.matchMedia&&matchMedia('(pointer:fine)').matches)$('bcin').focus();}
+    if(name==='rep'){drawRChips();loadRep();}
   }
-  $('tabS').onclick=function(){tab(true);};
-  $('tabB').onclick=function(){tab(false);};
+  $('tabS').onclick=function(){tab('stock');};
+  $('tabB').onclick=function(){tab('sale');};
+  $('tabR').onclick=function(){tab('rep');};
+
+  /* ===== التقارير ===== */
+  var rrange='today';
+  var RANGES=[['today','اليوم'],['yest','أمس'],['week','آخر 7 أيام'],['month','هذا الشهر']];
+  function rangeDates(k){
+    var n=new Date(),y=n.getFullYear(),m=n.getMonth(),d=n.getDate();
+    if(k==='today')return [new Date(y,m,d),new Date(y,m,d+1)];
+    if(k==='yest')return [new Date(y,m,d-1),new Date(y,m,d)];
+    if(k==='week')return [new Date(y,m,d-6),new Date(y,m,d+1)];
+    return [new Date(y,m,1),new Date(y,m+1,1)];
+  }
+  function drawRChips(){
+    var box=$('rchips');box.innerHTML='';
+    RANGES.forEach(function(r){box.appendChild(btn(r[1],function(){rrange=r[0];drawRChips();loadRep();},'chip'+(r[0]===rrange?' on':'')));});
+    box.appendChild(btn('🔄 تحديث',function(){loadRep();},'chip'));
+  }
+  function repMsg(t){
+    $('rsum').innerHTML='';$('rtop').innerHTML='';
+    var l=$('rlist');l.innerHTML='';var d=document.createElement('div');d.className='msg';d.textContent=t;l.appendChild(d);
+  }
+  function loadRep(){
+    var r=rangeDates(rrange),T=firebase.firestore.Timestamp;
+    repMsg('جاري التحميل...');
+    db.collection('sales').where('ts','>=',T.fromDate(r[0])).where('ts','<',T.fromDate(r[1])).orderBy('ts','desc').limit(1000).get()
+      .then(function(s){drawRep(s.docs.map(function(d){return d.data();}));})
+      .catch(function(e){repMsg((e&&e.code==='permission-denied')?'ما عندك صلاحية لقراءة المبيعات. حدّث قواعد Firestore.':'تعذر تحميل التقارير. تأكد من الإنترنت.');});
+  }
+  function lbl(l){return String(l.name||'')+(l.details?' - '+l.details:'');}
+  function drawRep(rows){
+    var total=0,pieces=0,top={};
+    rows.forEach(function(s){
+      total+=Number(s.total)||0;
+      (s.lines||[]).forEach(function(l){
+        var q=Number(l.qty)||0,p=Number(l.price)||0;pieces+=q;
+        var k=lbl(l),t=top[k]=top[k]||{q:0,r:0};t.q+=q;t.r+=q*p;
+      });
+    });
+    var st=$('rsum');st.innerHTML='';
+    var box=document.createElement('div');box.className='stats';
+    [[rows.length,'فاتورة'],[pieces,'قطعة'],[Number(total).toLocaleString('en-US'),'د.ع إجمالي']].forEach(function(x){
+      var d=document.createElement('div');d.className='stat';
+      var b=document.createElement('b');b.textContent=x[0];var sp=document.createElement('span');sp.textContent=x[1];
+      d.appendChild(b);d.appendChild(sp);box.appendChild(d);
+    });
+    st.appendChild(box);
+
+    var tp=$('rtop');tp.innerHTML='';
+    var keys=Object.keys(top).sort(function(a,b){return top[b].q-top[a].q;}).slice(0,10);
+    if(keys.length){
+      var c=document.createElement('div');c.className='card';
+      var h=document.createElement('div');h.className='head';h.textContent='🏆 الأكثر مبيعاً';c.appendChild(h);
+      keys.forEach(function(k){
+        var row=document.createElement('div');row.className='row';
+        var t=document.createElement('div');t.className='t';t.textContent=k;
+        var sm=document.createElement('small');sm.textContent=Number(top[k].r).toLocaleString('en-US')+' د.ع';t.appendChild(sm);
+        var q=document.createElement('span');q.className='tot';q.textContent=top[k].q+' قطعة';
+        row.appendChild(t);row.appendChild(q);c.appendChild(row);
+      });
+      tp.appendChild(c);
+    }
+
+    var ls=$('rlist');ls.innerHTML='';
+    if(!rows.length){var m=document.createElement('div');m.className='msg';m.textContent='ما اكو مبيعات بهذي الفترة';ls.appendChild(m);return;}
+    var hd=document.createElement('div');hd.className='sum';hd.textContent='الفواتير:';ls.appendChild(hd);
+    rows.forEach(function(s){
+      var c=document.createElement('div');c.className='card';
+      var h=document.createElement('div');h.className='head';
+      var d=(s.ts&&s.ts.toDate)?s.ts.toDate():null;
+      var when=d?(d.toLocaleDateString('en-GB')+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})):'';
+      var who=norm(s.by)===norm(window.DEV_EMAIL)?'المطور':'البائع';
+      var l1=document.createElement('span');l1.textContent='🧾 '+when;
+      var l1s=document.createElement('span');l1s.className='rl';l1s.textContent=' • '+who;l1.appendChild(l1s);
+      var l2=document.createElement('span');l2.className='tot';l2.textContent=Number(s.total||0).toLocaleString('en-US')+' د.ع';
+      h.appendChild(l1);h.appendChild(l2);c.appendChild(h);
+      (s.lines||[]).forEach(function(l){
+        var row=document.createElement('div');row.className='row';
+        var t=document.createElement('div');t.className='t';t.textContent=lbl(l);
+        var q=document.createElement('span');q.className='rl';q.textContent='×'+(Number(l.qty)||0)+' • '+Number((Number(l.qty)||0)*(Number(l.price)||0)).toLocaleString('en-US');
+        row.appendChild(t);row.appendChild(q);c.appendChild(row);
+      });
+      ls.appendChild(c);
+    });
+  }
   $('bcin').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();onCode(this.value);this.value='';}});
   $('salecam').onclick=function(){scanCam(onCode);};
   $('sq').addEventListener('input',renderRes);
   $('clr').onclick=function(){cart={};renderSale();};
   $('sell').onclick=function(){
     var ids=Object.keys(cart);if(!ids.length){toast('الفاتورة فارغة');return;}
-    var b=db.batch(),ok=true,total=0;
+    var b=db.batch(),ok=true,total=0,pieces=0,lines=[];
     ids.forEach(function(id){
       var it=byId(id);
       if(!it||cart[id]>it.qty){ok=false;return;}
-      total+=cart[id]*it.price;
+      total+=cart[id]*it.price;pieces+=cart[id];
+      lines.push({name:it.name,details:it.details,cat:it.cat,qty:cart[id],price:it.price});
       b.update(col.doc(id),{qty:firebase.firestore.FieldValue.increment(-cart[id])});
     });
     if(!ok){toast('عدد بعض السلع تغيّر، راجع الفاتورة');renderSale();return;}
     if(!confirm('تأكيد البيع؟ المجموع: '+Number(total).toLocaleString('en-US')+' د.ع'))return;
     b.commit().catch(err);
+    var cu=auth.currentUser;
+    db.collection('sales').add({ts:firebase.firestore.Timestamp.now(),total:total,count:pieces,by:cu?cu.email:'',lines:lines})
+      .catch(function(){toast('تعذر حفظ سجل المبيعات، تأكد من قواعد Firestore');});
     cart={};renderSale();$('sq').value='';renderRes();
     toast(navigator.onLine?'تم البيع ✓':'تم البيع ✓ (بدون إنترنت، يتزامن لاحقاً)');
   };
@@ -439,7 +545,8 @@ window.DEV_EMAIL = "cnmvbn5@gmail.com";
     $('who').textContent=isDev?'حساب المطور':'حساب البائع';
     $('addc').classList.toggle('hide',!isDev);
     $('login').classList.add('hide');$('app').classList.remove('hide');
-    tab(true);drawChips();
+    $('tabR').classList.toggle('hide',!!window.REPORTS_DEV_ONLY&&!isDev);
+    tab('stock');drawChips();
     unsub=col.onSnapshot({includeMetadataChanges:true},function(s){
       pending=s.metadata.hasPendingWrites;netStat();
       items=s.docs.map(function(d){var v=d.data()||{};return {id:d.id,name:String(v.name||''),cat:String(v.cat||'أخرى'),details:String(v.details||''),barcode:String(v.barcode||'').trim(),qty:Math.max(0,Number(v.qty)||0),price:Math.max(0,Number(v.price)||0)};});
